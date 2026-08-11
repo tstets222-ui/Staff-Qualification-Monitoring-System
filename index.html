@@ -1,0 +1,1878 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TST & ETS Staff Qualification Monitoring System</title>
+    
+    <!-- Firebase SDK (Compat Version for ease of global script integration) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+        
+        :root {
+            /* Light Theme Colors */
+            --bg-color: #f8fafc;
+            --card-bg: #ffffff;
+            --border-color: #e2e8f0;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #94a3b8;
+            
+            --home-color: #3b82f6;
+            --shsm-color: #0ea5e9;
+            --sco-color: #10b981;
+            --sof-color: #8b5cf6;
+            --sofcco-color: #f59e0b;
+            
+            --expired-color: #ef4444;
+            --warning-color: #f59e0b;
+            --normal-color: #10b981;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.03) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(139, 92, 246, 0.03) 0px, transparent 50%);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* Modern Light Glassmorphic Top Nav */
+        .header-bar {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border-color);
+            padding: 1rem 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+        }
+
+        .logo-container {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .logo-container h1 {
+            font-size: 1.35rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #2563eb, #7c3aed);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+
+        .logo-container span {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        .nav-tabs {
+            display: flex;
+            background: #f1f5f9;
+            padding: 0.35rem;
+            border-radius: 12px;
+            gap: 4px;
+            border: 1px solid var(--border-color);
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 0.65rem 1.25rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .tab-btn:hover {
+            color: var(--text-primary);
+            background: #e2e8f0;
+        }
+
+        /* Active tab colors for Light Theme */
+        .tab-btn.active[data-tab="Home"] { background: var(--home-color); color: #fff; box-shadow: 0 4px 10px rgba(59, 130, 246, 0.3); }
+        .tab-btn.active[data-tab="ShSM"] { background: var(--shsm-color); color: #fff; box-shadow: 0 4px 10px rgba(14, 165, 233, 0.3); }
+        .tab-btn.active[data-tab="SCO"] { background: var(--sco-color); color: #fff; box-shadow: 0 4px 10px rgba(16, 185, 129, 0.3); }
+        .tab-btn.active[data-tab="SOF"] { background: var(--sof-color); color: #fff; box-shadow: 0 4px 10px rgba(139, 92, 246, 0.3); }
+        .tab-btn.active[data-tab="SOFCCO"] { background: var(--sofcco-color); color: #fff; box-shadow: 0 4px 10px rgba(245, 158, 11, 0.3); }
+
+        /* Main Container */
+        .container {
+            max-width: 1600px;
+            margin: 2rem auto;
+            padding: 0 1.5rem;
+            width: 100%;
+            flex-grow: 1;
+        }
+
+        .view-content {
+            display: none;
+            animation: slideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .view-content.active {
+            display: block;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Dashboard Overview Grid */
+        .dashboard-header {
+            margin-bottom: 1.5rem;
+        }
+        .dashboard-header h2 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+        .dashboard-header p {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            margin-top: 4px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 1.25rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 1.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+
+        .stat-info h4 {
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 0.5rem;
+            font-weight: 700;
+        }
+
+        .stat-info p {
+            font-size: 2.2rem;
+            font-weight: 800;
+            color: var(--text-primary);
+            line-height: 1;
+        }
+
+        .stat-icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+        }
+
+        .stat-expired { background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; }
+        .stat-warning { background: #fef3c7; color: #d97706; border: 1px solid #fde68a; }
+        .stat-total { background: #dbeafe; color: #2563eb; border: 1px solid #bfdbfe; }
+        .stat-ok { background: #d1fae5; color: #059669; border: 1px solid #a7f3d0; }
+
+        /* Alert Panel Styling */
+        .alert-section {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 2rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+        }
+
+        .alert-section h3 {
+            font-size: 1.2rem;
+            font-weight: 800;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-primary);
+        }
+
+        .alert-list {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1rem;
+        }
+
+        .alert-card {
+            background: #f8fafc;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.25rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.2s ease;
+        }
+
+        .alert-card::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 5px;
+        }
+
+        .alert-card.expired::before { background: var(--expired-color); }
+        .alert-card.expired {
+            background: #fff5f5;
+            border-color: #fecaca;
+        }
+
+        .alert-card.warning::before { background: var(--warning-color); }
+        .alert-card.warning {
+            background: #fffbeb;
+            border-color: #fde68a;
+        }
+
+        .alert-info h5 {
+            font-size: 1rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 0.35rem;
+        }
+
+        .alert-info p {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .alert-badge {
+            padding: 0.4rem 0.8rem;
+            border-radius: 30px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .alert-card.expired .alert-badge { background: #fee2e2; color: #dc2626; }
+        .alert-card.warning .alert-badge { background: #fef3c7; color: #d97706; }
+
+        /* Dashboard Alert Controls Styling */
+        .alert-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+
+        .nomination-select {
+            padding: 5px 10px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            border: 1px solid var(--border-color);
+            cursor: pointer;
+            outline: none;
+            transition: all 0.2s ease;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        .nomination-select.nom-red {
+            color: #dc2626;
+            background: #fef2f2;
+            border-color: #fca5a5;
+        }
+        
+        .nomination-select.nom-red:hover {
+            background: #fee2e2;
+        }
+
+        .nomination-select.nom-green {
+            color: #059669;
+            background: #ecfdf5;
+            border-color: #6ee7b7;
+        }
+        
+        .nomination-select.nom-green:hover {
+            background: #d1fae5;
+        }
+
+        .alert-remark-input {
+            margin-top: 10px;
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            border: 1px solid #cbd5e1;
+            width: 100%;
+            max-width: 450px;
+            outline: none;
+            transition: all 0.2s ease;
+            background: #ffffff;
+            color: var(--text-primary);
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.02);
+            display: block;
+        }
+
+        .alert-remark-input:focus {
+            border-color: var(--home-color);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+        }
+
+        /* Toolbar Actions */
+        .rank-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            background: var(--card-bg);
+            padding: 1.25rem 1.5rem;
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+
+        .rank-title-group h2 {
+            font-size: 1.4rem;
+            font-weight: 800;
+        }
+
+        .rank-title-group p {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-action {
+            background: #f1f5f9;
+            border: 1px solid #cbd5e1;
+            color: var(--text-primary);
+            padding: 0.7rem 1.2rem;
+            border-radius: 10px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-action:hover {
+            background: #e2e8f0;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+
+        /* Beautiful Dynamic Responsive Table - Light Theme */
+        .table-wrapper {
+            background: var(--card-bg);
+            border-radius: 20px;
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+            margin-bottom: 3rem;
+        }
+
+        .table-responsive-container {
+            width: 100%;
+            overflow-x: auto;
+        }
+
+        .modern-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        .modern-table th {
+            background: #f8fafc;
+            color: var(--text-primary);
+            font-size: 0.85rem;
+            font-weight: 800;
+            padding: 1.25rem 1rem;
+            border-bottom: 2px solid #cbd5e1;
+            border-right: 1px solid var(--border-color);
+        }
+
+        .modern-table td {
+            padding: 1.25rem 1rem;
+            border-bottom: 1px solid var(--border-color);
+            border-right: 1px solid var(--border-color);
+            vertical-align: top;
+            background: #ffffff;
+            transition: background 0.2s;
+        }
+        
+        .modern-table tr:hover td {
+            background: #fdfdfd;
+        }
+
+        /* Column specific adjustments */
+        .staff-col {
+            min-width: 240px;
+            position: sticky;
+            left: 0;
+            z-index: 5;
+            background: #ffffff !important;
+            box-shadow: 4px 0 10px rgba(0,0,0,0.03);
+            border-right: 2px solid var(--border-color) !important;
+        }
+
+        .staff-header {
+            position: sticky;
+            left: 0;
+            z-index: 6;
+            background: #f8fafc !important;
+            box-shadow: 4px 0 10px rgba(0,0,0,0.03);
+        }
+
+        .qual-header {
+            min-width: 280px;
+            text-align: center;
+        }
+
+        /* Dynamic theme styling for column headers based on active rank */
+        .theme-ShSM .modern-table th { border-top: 4px solid var(--shsm-color); }
+        .theme-SCO .modern-table th { border-top: 4px solid var(--sco-color); }
+        .theme-SOF .modern-table th { border-top: 4px solid var(--sof-color); }
+        .theme-SOFCCO .modern-table th { border-top: 4px solid var(--sofcco-color); }
+
+        /* Header & Row Element Styling */
+        .qual-header-content {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .qual-title {
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .qual-meta {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 600;
+            background: #f1f5f9;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+
+        .control-btns {
+            display: flex;
+            gap: 4px;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            margin-top: 6px;
+        }
+
+        .qual-header-content:hover .control-btns,
+        th:hover .control-btns {
+            opacity: 1;
+        }
+
+        .icon-btn {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            color: var(--text-secondary);
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.15s ease;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        .icon-btn:hover {
+            color: var(--text-primary);
+            background: #f1f5f9;
+            border-color: #94a3b8;
+        }
+
+        .icon-btn.danger:hover {
+            color: #fff;
+            background: var(--expired-color);
+            border-color: var(--expired-color);
+        }
+
+        /* Staff Name Cell Custom styles */
+        .staff-name-container {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .staff-identity {
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .staff-sn {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            font-weight: 700;
+            margin-bottom: 2px;
+        }
+
+        .staff-name {
+            font-weight: 800;
+            color: var(--text-primary);
+            font-size: 1.05rem;
+        }
+
+        .staff-actions {
+            display: flex;
+            gap: 4px;
+            opacity: 0;
+            transition: opacity 0.2s ease;
+            margin-top: 4px;
+        }
+
+        tr:hover .staff-actions {
+            opacity: 1;
+        }
+
+        /* Expiry Badge Styling */
+        .qual-cell {
+            text-align: center;
+        }
+
+        .qual-record-details {
+            background: #f8fafc;
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 0.8rem;
+            margin-bottom: 8px;
+            text-align: left;
+            position: relative;
+        }
+
+        .expiry-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.4rem 0;
+            border-radius: 8px;
+            width: 100%;
+            margin-bottom: 8px;
+            font-weight: 800;
+            font-size: 0.95rem;
+            border: 1px solid transparent;
+        }
+
+        .expiry-badge.expired { background: #fee2e2; color: #dc2626; border-color: #fca5a5; }
+        .expiry-badge.warning { background: #fef3c7; color: #d97706; border-color: #fcd34d; }
+        .expiry-badge.normal { background: #d1fae5; color: #059669; border-color: #6ee7b7; }
+
+        .record-meta-list {
+            list-style: none;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            line-height: 1.6;
+        }
+        .record-meta-list strong {
+            color: var(--text-primary);
+        }
+
+        .remark-text {
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px dashed #cbd5e1;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            font-style: italic;
+        }
+
+        /* Hover Action Area on Cells */
+        .cell-actions-overlay {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            width: 100%;
+        }
+
+        .cell-action-row {
+            display: flex;
+            gap: 4px;
+            width: 100%;
+        }
+
+        .action-pill {
+            flex: 1;
+            background: #ffffff;
+            border: 1px solid var(--border-color);
+            color: var(--text-primary);
+            padding: 6px 4px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-align: center;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+        }
+
+        .action-pill:hover {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+        }
+
+        .action-pill.renew {
+            background: #eff6ff;
+            border-color: #bfdbfe;
+            color: #2563eb;
+        }
+        .action-pill.renew:hover {
+            background: #dbeafe;
+            border-color: #93c5fd;
+        }
+
+        .action-pill.danger {
+            color: #ef4444;
+        }
+        .action-pill.danger:hover {
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+
+        /* Empty Cell Add Button */
+        .empty-cell-btn {
+            background: #f8fafc;
+            border: 2px dashed #cbd5e1;
+            color: var(--text-secondary);
+            padding: 1.2rem;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 700;
+            width: 100%;
+            transition: all 0.2s ease;
+        }
+
+        .empty-cell-btn:hover {
+            background: #f1f5f9;
+            border-color: #94a3b8;
+            color: var(--text-primary);
+        }
+
+        /* Modern Light Modals */
+        .modal-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .modal-backdrop.active {
+            display: flex;
+            opacity: 1;
+        }
+
+        .modal-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 20px;
+            width: 100%;
+            max-width: 500px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            transform: scale(0.95);
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .modal-backdrop.active .modal-card {
+            transform: scale(1);
+        }
+
+        .modal-header {
+            padding: 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f8fafc;
+            border-radius: 20px 20px 0 0;
+        }
+
+        .modal-header h3 {
+            font-size: 1.2rem;
+            font-weight: 800;
+            color: var(--text-primary);
+        }
+
+        .modal-close {
+            background: #e2e8f0;
+            border: none;
+            color: var(--text-secondary);
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-close:hover {
+            background: #cbd5e1;
+            color: var(--text-primary);
+        }
+
+        .modal-body {
+            padding: 1.5rem;
+        }
+
+        .modal-footer {
+            padding: 1.25rem 1.5rem;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            background: #f8fafc;
+            border-radius: 0 0 20px 20px;
+        }
+
+        /* Form Inputs */
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+        
+        .form-row {
+            display: flex;
+            gap: 1rem;
+        }
+        .form-row .form-group {
+            flex: 1;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-primary);
+            margin-bottom: 0.5rem;
+        }
+
+        .form-control {
+            width: 100%;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            transition: all 0.2s;
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.02);
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: var(--home-color);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+        }
+
+        .btn-modal {
+            padding: 0.7rem 1.4rem;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: none;
+        }
+
+        .btn-modal.cancel {
+            background: #e2e8f0;
+            color: var(--text-primary);
+        }
+
+        .btn-modal.cancel:hover {
+            background: #cbd5e1;
+        }
+
+        .btn-modal.confirm {
+            background: var(--home-color);
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+        }
+
+        .btn-modal.confirm:hover {
+            background: #2563eb;
+            transform: translateY(-1px);
+        }
+
+        /* Firebase Loading Overlay */
+        #firebase-loading {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255,255,255,0.8);
+            backdrop-filter: blur(5px);
+            z-index: 9999;
+            display: none; /* Initially hidden, managed by JS */
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 15px;
+            transition: opacity 0.3s ease;
+        }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #cbd5e1;
+            border-top: 4px solid var(--home-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Footer styling */
+        footer {
+            margin-top: auto;
+            text-align: center;
+            padding: 1.5rem;
+            border-top: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+            background: #ffffff;
+        }
+        
+        /* Error Message for Login */
+        .login-error {
+            color: var(--expired-color);
+            font-size: 0.85rem;
+            margin-top: 10px;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ================= LOGIN SCREEN ================= -->
+    <div id="login-screen" style="position: fixed; top: 0; left: 0; width: 100%; height: 100vh; background: var(--bg-color); background-image: radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.05) 0px, transparent 50%), radial-gradient(at 100% 100%, rgba(139, 92, 246, 0.05) 0px, transparent 50%); z-index: 10000; display: flex; align-items: center; justify-content: center;">
+        <div class="modal-card" style="padding: 2.5rem; text-align: center; max-width: 420px; width: 90%; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.1);">
+            <div style="margin-bottom: 1.5rem;">
+                <h1 style="font-size: 1.8rem; font-weight: 800; background: linear-gradient(135deg, #2563eb, #7c3aed); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">TST & ETS</h1>
+                <span style="font-size: 0.9rem; color: var(--text-secondary); font-weight: 600; display: block; margin-top: 5px;">Staff Qualification Monitoring System</span>
+            </div>
+            
+            <div class="form-group" style="text-align: left; margin-bottom: 0.5rem;">
+                <label for="login-password">系統登入密碼</label>
+                <input type="password" id="login-password" class="form-control" placeholder="請輸入密碼 (Password)" onkeypress="if(event.key === 'Enter') handleLogin()">
+            </div>
+            <div id="login-error-msg" class="login-error">⚠️ 密碼錯誤，請重新輸入！</div>
+            
+            <button onclick="handleLogin()" class="btn-modal confirm" style="width: 100%; margin-top: 1.5rem; padding: 0.85rem;">登入 Login</button>
+        </div>
+    </div>
+
+    <!-- Loading Overlay (Shown during data sync after login) -->
+    <div id="firebase-loading">
+        <div class="spinner"></div>
+        <h3 style="color: var(--text-primary);">正在與 Firebase 同步資料...</h3>
+    </div>
+
+    <!-- ================= MAIN APP CONTAINER (Hidden initially) ================= -->
+    <div id="main-app" style="display: none; flex-direction: column; flex: 1; width: 100%;">
+        <div class="header-bar">
+            <div class="logo-container">
+                <h1>TST & ETS</h1>
+                <span>Staff Qualification Monitoring System</span>
+            </div>
+            <div class="nav-tabs">
+                <button class="tab-btn active" data-tab="Home" onclick="switchTab('Home')">首頁 Dashboard</button>
+                <button class="tab-btn" data-tab="ShSM" onclick="switchTab('ShSM')">ShSM</button>
+                <button class="tab-btn" data-tab="SCO" onclick="switchTab('SCO')">SCO</button>
+                <button class="tab-btn" data-tab="SOF" onclick="switchTab('SOF')">SOF</button>
+                <button class="tab-btn" data-tab="SOFCCO" onclick="switchTab('SOFCCO')">SOF(CCO)</button>
+                <button class="tab-btn" style="color: var(--expired-color);" onclick="handleLogout()">登出 🚪</button>
+            </div>
+        </div>
+
+        <div class="container">
+            <!-- ================= HOME (DASHBOARD) VIEW ================= -->
+            <div id="view-Home" class="view-content active">
+                <div class="dashboard-header">
+                    <h2>全體資歷狀態概覽</h2>
+                    <p>顯示全體職級快將到期與已過期的 Qualification 實時提醒。</p>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-info">
+                            <h4>已過期 (Expired)</h4>
+                            <p id="stat-count-expired">0</p>
+                        </div>
+                        <div class="stat-icon stat-expired">🚨</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-info">
+                            <h4>即將到期預警</h4>
+                            <p id="stat-count-warning">0</p>
+                        </div>
+                        <div class="stat-icon stat-warning">⚠️</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-info">
+                            <h4>總登記同事數目</h4>
+                            <p id="stat-count-staff">0</p>
+                        </div>
+                        <div class="stat-icon stat-total">👥</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-info">
+                            <h4>狀態良好 / 正常</h4>
+                            <p id="stat-count-normal">0</p>
+                        </div>
+                        <div class="stat-icon stat-ok">✅</div>
+                    </div>
+                </div>
+
+                <div class="alert-section">
+                    <h3>🔔 到期通知面板</h3>
+                    <div id="alert-list" class="alert-list">
+                        <!-- Notifications generated dynamically by JavaScript -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- ================= RANK (TEMPLATE) VIEW ================= -->
+            <div id="view-Rank" class="view-content">
+                <div class="rank-toolbar">
+                    <div class="rank-title-group">
+                        <h2 id="rank-header-title">職級資歷管理</h2>
+                        <p>管理該職級名下所有職員、證書種類及其到期與續期資料。</p>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn-action" onclick="handleAddQualType()">
+                            ➕ 新增 Qualification 種類
+                        </button>
+                        <button class="btn-action" onclick="handleAddStaff()">
+                            👤 新增職員
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <div class="table-responsive-container">
+                        <table class="modern-table" id="rank-data-table">
+                            <!-- Table generated dynamically by JavaScript -->
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            TST & ETS Staff Qualification Monitoring System &copy; 2026 | 全功能動態管理系統 (Firebase Sync)
+        </footer>
+    </div>
+
+    <!-- ================= MODERN MODAL DIALOG CONTAINER ================= -->
+    <div class="modal-backdrop" id="modal-backdrop">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modal-title">視窗標題</h3>
+                <button class="modal-close" onclick="closeModal()">&times;</button>
+            </div>
+            <div class="modal-body" id="modal-body">
+                <!-- Dynamic form fields injected here -->
+            </div>
+            <div class="modal-footer">
+                <button class="btn-modal cancel" onclick="closeModal()">取消</button>
+                <button class="btn-modal confirm" id="modal-confirm-btn">確定儲存</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================= AUTHENTICATION LOGIC =================
+        function handleLogin() {
+            const pwd = document.getElementById('login-password').value;
+            const errorMsg = document.getElementById('login-error-msg');
+            
+            if (pwd === '123456') {
+                errorMsg.style.display = 'none';
+                sessionStorage.setItem('tst_auth_session', 'true');
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('main-app').style.display = 'flex';
+                
+                // Initialize App Data ONLY after successful login
+                initApp();
+            } else {
+                errorMsg.style.display = 'block';
+            }
+        }
+
+        function handleLogout() {
+            sessionStorage.removeItem('tst_auth_session');
+            document.getElementById('main-app').style.display = 'none';
+            document.getElementById('login-password').value = '';
+            document.getElementById('login-screen').style.display = 'flex';
+        }
+
+        // Auto-check session on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            if (sessionStorage.getItem('tst_auth_session') === 'true') {
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('main-app').style.display = 'flex';
+                initApp();
+            }
+        });
+
+
+        // ================= FIREBASE INITIALIZATION =================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCkWGwI8UVtuBQLwxJHD0C9KNTu2rgCW_0",
+            authDomain: "tstcqamonitoring.firebaseapp.com",
+            projectId: "tstcqamonitoring",
+            storageBucket: "tstcqamonitoring.firebasestorage.app",
+            messagingSenderId: "559945684025",
+            appId: "1:559945684025:web:022a2be16e0cef1621a9e8",
+            measurementId: "G-PGRJC36KBQ"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        // Default Data Structure 
+        const defaultState = {
+            'ShSM': {
+                qualTypes: [
+                    { id: 'q_shsm_fa', code: 'FA-01', name: 'First Aid Course', period: 3, reminderDays: 30 },
+                    { id: 'q_shsm_so', code: 'SO-01', name: 'Safety Officer Certificate', period: 1, reminderDays: 60 }
+                ],
+                staff: [
+                    { id: 's_shsm_1', sn: 'SN-001', name: 'Alvin Lam', quals: { 
+                        'q_shsm_fa': { firstObtain: '2021-05-15', lastRefresh: '2024-05-15', expiryDate: '2027-05-15', remark: 'Requires physical test', nominationStatus: 'not_nominated', cbeStatus: 'not_informed', alertRemark: '' }
+                    }},
+                    { id: 's_shsm_2', sn: 'SN-002', name: 'Bobbie Chan', quals: {} }
+                ]
+            },
+            'SCO': {
+                qualTypes: [
+                    { id: 'q_sco_sl', code: 'SEC-A', name: 'Security License Grade A', period: 5, reminderDays: 90 }
+                ],
+                staff: [
+                    { id: 's_sco_1', sn: 'SN-101', name: 'Daniel Ho', quals: { 
+                        'q_sco_sl': { firstObtain: '2019-08-14', lastRefresh: '2024-08-14', expiryDate: '2029-08-14', remark: 'Grade A updated', nominationStatus: 'not_nominated', cbeStatus: 'not_informed', alertRemark: '' }
+                    }}
+                ]
+            },
+            'SOF': { qualTypes: [], staff: [] },
+            'SOFCCO': { qualTypes: [], staff: [] }
+        };
+
+        let state = {};
+        let currentActiveTab = 'Home';
+
+        // Load State from Firebase (with LocalStorage Fallback)
+        async function loadState() {
+            try {
+                const docRef = db.collection('appData').doc('qualState');
+                const docSnap = await docRef.get();
+                
+                if (docSnap.exists) {
+                    state = docSnap.data();
+                    // Keep local backup updated
+                    localStorage.setItem('tst_ets_qual_state_firebase_v1', JSON.stringify(state));
+                    return;
+                } else {
+                    console.log("No data in Firebase. Initializing with default state.");
+                    state = JSON.parse(JSON.stringify(defaultState));
+                    await saveState(); // push default state to firebase
+                    return;
+                }
+            } catch(e) {
+                console.error("Firebase load failed (possibly offline or permissions). Falling back to LocalStorage.", e);
+            }
+
+            // Fallback strategy if Firebase fails
+            const saved = localStorage.getItem('tst_ets_qual_state_firebase_v1');
+            if (saved) {
+                try {
+                    state = JSON.parse(saved);
+                } catch(err) {
+                    state = JSON.parse(JSON.stringify(defaultState));
+                }
+            } else {
+                state = JSON.parse(JSON.stringify(defaultState));
+            }
+        }
+
+        // Save State to Firebase and Local Storage
+        async function saveState() {
+            localStorage.setItem('tst_ets_qual_state_firebase_v1', JSON.stringify(state));
+            try {
+                await db.collection('appData').doc('qualState').set(state);
+                console.log("Data successfully synced to Firebase.");
+            } catch (e) {
+                console.error("Firebase save failed:", e);
+            }
+        }
+
+        // App Initialization Wrapper
+        async function initApp() {
+            const loadingOverlay = document.getElementById('firebase-loading');
+            loadingOverlay.style.display = 'flex';
+            loadingOverlay.style.opacity = '1';
+            
+            await loadState();
+            
+            loadingOverlay.style.opacity = '0';
+            setTimeout(() => { loadingOverlay.style.display = 'none'; }, 300);
+
+            renderActiveView();
+        }
+
+        // Tab Swinger
+        function switchTab(tabName) {
+            currentActiveTab = tabName;
+            
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                if(btn.innerText.includes('登出')) return; // Ignore logout button
+                btn.classList.remove('active');
+                if (btn.getAttribute('data-tab') === tabName) {
+                    btn.classList.add('active');
+                }
+            });
+
+            document.querySelectorAll('.view-content').forEach(view => {
+                view.classList.remove('active');
+            });
+
+            if (tabName === 'Home') {
+                document.getElementById('view-Home').classList.add('active');
+            } else {
+                const rankView = document.getElementById('view-Rank');
+                rankView.classList.add('active');
+                rankView.className = `view-content active theme-${tabName}`;
+                document.getElementById('rank-header-title').innerText = `${tabName} 職級資歷管理`;
+            }
+
+            renderActiveView();
+        }
+
+        // Helper: Format Date Difference to Days
+        function getDaysDiff(expiryDateStr) {
+            if (!expiryDateStr) return null;
+            const today = new Date();
+            today.setHours(0,0,0,0);
+            const exp = new Date(expiryDateStr);
+            exp.setHours(0,0,0,0);
+            const timeDiff = exp - today;
+            return Math.ceil(timeDiff / (1000 * 60 * 60 * 24));
+        }
+
+        // Helper: Add years to date
+        function addYearsToDate(dateStr, years) {
+            const baseDate = new Date(dateStr);
+            if (isNaN(baseDate.getTime())) return dateStr;
+            baseDate.setFullYear(baseDate.getFullYear() + Number(years));
+            return baseDate.toISOString().split('T')[0];
+        }
+
+        function renderActiveView() {
+            if (currentActiveTab === 'Home') {
+                renderDashboard();
+            } else {
+                renderRankTable(currentActiveTab);
+            }
+        }
+        
+        // Update Nomination Status Helper Function
+        async function updateNominationStatus(rank, staffId, qualId, status) {
+            const staff = state[rank].staff.find(s => s.id === staffId);
+            if (staff && staff.quals[qualId]) {
+                staff.quals[qualId].nominationStatus = status;
+                await saveState();
+                renderDashboard(); // Re-render to update the display colors in real-time
+            }
+        }
+
+        // Update CBE Status Helper Function
+        async function updateCBEStatus(rank, staffId, qualId, status) {
+            const staff = state[rank].staff.find(s => s.id === staffId);
+            if (staff && staff.quals[qualId]) {
+                staff.quals[qualId].cbeStatus = status;
+                await saveState();
+                renderDashboard(); 
+            }
+        }
+
+        // Update Alert Remark Helper Function
+        async function updateAlertRemark(rank, staffId, qualId, remark) {
+            const staff = state[rank].staff.find(s => s.id === staffId);
+            if (staff && staff.quals[qualId]) {
+                staff.quals[qualId].alertRemark = remark;
+                await saveState();
+            }
+        }
+
+        // ================= DASHBOARD RENDER =================
+        function renderDashboard() {
+            const alertListContainer = document.getElementById('alert-list');
+            alertListContainer.innerHTML = '';
+
+            let countExpired = 0;
+            let countWarning = 0;
+            let countNormal = 0;
+            let totalStaff = 0;
+
+            const alertItems = [];
+
+            for (const [rank, data] of Object.entries(state)) {
+                totalStaff += data.staff.length;
+                data.staff.forEach(person => {
+                    data.qualTypes.forEach(qual => {
+                        const record = person.quals[qual.id];
+                        if (record && record.expiryDate) {
+                            const daysDiff = getDaysDiff(record.expiryDate);
+                            const reminderLimit = qual.reminderDays || 60; // fallback
+
+                            if (daysDiff !== null) {
+                                if (daysDiff < 0) {
+                                    countExpired++;
+                                    alertItems.push({
+                                        rank, staffId: person.id, qualId: qual.id,
+                                        staffName: person.name, sn: person.sn,
+                                        qualCode: qual.code, qualName: qual.name,
+                                        expiry: record.expiryDate, status: 'expired', daysDiff,
+                                        nominationStatus: record.nominationStatus || 'not_nominated',
+                                        cbeStatus: record.cbeStatus || 'not_informed',
+                                        alertRemark: record.alertRemark || ''
+                                    });
+                                } else if (daysDiff <= reminderLimit) {
+                                    countWarning++;
+                                    alertItems.push({
+                                        rank, staffId: person.id, qualId: qual.id,
+                                        staffName: person.name, sn: person.sn,
+                                        qualCode: qual.code, qualName: qual.name,
+                                        expiry: record.expiryDate, status: 'warning', daysDiff,
+                                        nominationStatus: record.nominationStatus || 'not_nominated',
+                                        cbeStatus: record.cbeStatus || 'not_informed',
+                                        alertRemark: record.alertRemark || ''
+                                    });
+                                } else {
+                                    countNormal++;
+                                }
+                            }
+                        }
+                    });
+                });
+            }
+
+            document.getElementById('stat-count-expired').innerText = countExpired;
+            document.getElementById('stat-count-warning').innerText = countWarning;
+            document.getElementById('stat-count-staff').innerText = totalStaff;
+            document.getElementById('stat-count-normal').innerText = countNormal;
+
+            alertItems.sort((a, b) => {
+                if (a.status === b.status) return a.daysDiff - b.daysDiff;
+                return a.status === 'expired' ? -1 : 1;
+            });
+
+            if (alertItems.length === 0) {
+                alertListContainer.innerHTML = `
+                    <div style="text-align: center; padding: 3rem; color: var(--text-secondary);">
+                        <p style="font-size: 1.5rem; margin-bottom: 0.5rem;">🎉 狀態非常完美</p>
+                        <p>當前所有員工資歷皆在有效安全期內，暫無任何過期或臨期警報。</p>
+                    </div>
+                `;
+                return;
+            }
+
+            alertItems.forEach(item => {
+                const card = document.createElement('div');
+                card.className = `alert-card ${item.status}`;
+                const expText = item.status === 'expired' 
+                    ? `已過期 ${Math.abs(item.daysDiff)} 天` 
+                    : `即將於 ${item.daysDiff} 天後到期`;
+                
+                // Nomination Select
+                const selectColorClass = item.nominationStatus === 'nominated' ? 'nom-green' : 'nom-red';
+                const nomSelect = `
+                    <select class="nomination-select ${selectColorClass}" 
+                            onchange="updateNominationStatus('${item.rank}', '${item.staffId}', '${item.qualId}', this.value)">
+                        <option value="not_nominated" ${item.nominationStatus !== 'nominated' ? 'selected' : ''}>Training Not Yet Nominated</option>
+                        <option value="nominated" ${item.nominationStatus === 'nominated' ? 'selected' : ''}>Training Nominated</option>
+                    </select>
+                `;
+
+                // CBE Select
+                const cbeSelectColorClass = item.cbeStatus === 'informed' ? 'nom-green' : 'nom-red';
+                const cbeSelect = `
+                    <select class="nomination-select ${cbeSelectColorClass}" 
+                            onchange="updateCBEStatus('${item.rank}', '${item.staffId}', '${item.qualId}', this.value)">
+                        <option value="not_informed" ${item.cbeStatus !== 'informed' ? 'selected' : ''}>Not informed for CBE</option>
+                        <option value="informed" ${item.cbeStatus === 'informed' ? 'selected' : ''}>Informed for CBE</option>
+                    </select>
+                `;
+
+                // Alert Remark Input
+                const remarkInput = `
+                    <input type="text" class="alert-remark-input" placeholder="新增備註 (Remark)..." 
+                           value="${item.alertRemark}" 
+                           onchange="updateAlertRemark('${item.rank}', '${item.staffId}', '${item.qualId}', this.value)">
+                `;
+
+                card.innerHTML = `
+                    <div class="alert-info" style="flex: 1;">
+                        <h5>[${item.sn}] ${item.staffName} <span style="color: var(--text-muted); font-size: 0.8rem; margin-left: 6px;">(${item.rank})</span></h5>
+                        <p>[${item.qualCode}] ${item.qualName} &nbsp;|&nbsp; 到期日: <strong style="color: var(--text-primary);">${item.expiry}</strong></p>
+                        <div class="alert-controls">
+                            ${nomSelect}
+                            ${cbeSelect}
+                        </div>
+                        ${remarkInput}
+                    </div>
+                    <div style="display:flex; flex-direction:column; align-items:flex-end; justify-content: flex-start; align-self: stretch;">
+                        <span class="alert-badge" style="margin-top: 5px;">${expText}</span>
+                    </div>
+                `;
+                alertListContainer.appendChild(card);
+            });
+        }
+
+        // ================= RANK TABLE RENDER =================
+        function renderRankTable(rank) {
+            const data = state[rank];
+            const table = document.getElementById('rank-data-table');
+            table.innerHTML = '';
+
+            const sortedStaff = [...data.staff].sort((a, b) => a.name.localeCompare(b.name));
+
+            // 1. Build Header Row
+            const headerRow = document.createElement('tr');
+            
+            const staffTh = document.createElement('th');
+            staffTh.className = 'staff-col staff-header';
+            staffTh.innerHTML = `<span>職員名稱 (A-Z)</span>`;
+            headerRow.appendChild(staffTh);
+
+            data.qualTypes.forEach((qual, idx) => {
+                const th = document.createElement('th');
+                th.className = 'qual-header';
+                th.innerHTML = `
+                    <div class="qual-header-content">
+                        <span class="qual-title">${qual.name}</span>
+                        <div style="display:flex; gap:6px;">
+                            <span class="qual-meta">Code: ${qual.code}</span>
+                            <span class="qual-meta">Renew: ${qual.period}年</span>
+                            <span class="qual-meta">提醒: ${qual.reminderDays}日</span>
+                        </div>
+                        <div class="control-btns">
+                            <button class="icon-btn" title="向左移動" onclick="moveQualType('${rank}', '${qual.id}', -1)" ${idx === 0 ? 'disabled style="opacity: 0.3;"' : ''}>◀</button>
+                            <button class="icon-btn" title="編輯" onclick="handleEditQualType('${rank}', '${qual.id}')">✏️</button>
+                            <button class="icon-btn danger" title="刪除" onclick="handleDeleteQualType('${rank}', '${qual.id}')">🗑️</button>
+                            <button class="icon-btn" title="向右移動" onclick="moveQualType('${rank}', '${qual.id}', 1)" ${idx === data.qualTypes.length - 1 ? 'disabled style="opacity: 0.3;"' : ''}>▶</button>
+                        </div>
+                    </div>
+                `;
+                headerRow.appendChild(th);
+            });
+
+            const thead = document.createElement('thead');
+            thead.appendChild(headerRow);
+            table.appendChild(thead);
+
+            // 2. Build Body Rows
+            const tbody = document.createElement('tbody');
+
+            if (sortedStaff.length === 0) {
+                const emptyRow = document.createElement('tr');
+                const emptyCell = document.createElement('td');
+                emptyCell.colSpan = data.qualTypes.length + 1;
+                emptyCell.style.textAlign = 'center';
+                emptyCell.style.color = 'var(--text-secondary)';
+                emptyCell.style.padding = '3rem';
+                emptyCell.innerHTML = '📭 目前未登記任何職員，請點擊上方「新增職員」新增。';
+                emptyRow.appendChild(emptyCell);
+                tbody.appendChild(emptyRow);
+            } else {
+                sortedStaff.forEach((person, sIndex) => {
+                    const row = document.createElement('tr');
+
+                    const staffCell = document.createElement('td');
+                    staffCell.className = 'staff-col';
+                    staffCell.innerHTML = `
+                        <div class="staff-name-container">
+                            <div class="staff-identity">
+                                <span class="staff-sn">${person.sn || 'No S/N'}</span>
+                                <span class="staff-name">${person.name}</span>
+                            </div>
+                            <div class="staff-actions">
+                                <button class="icon-btn" title="移動職員" onclick="moveStaffRow('${rank}', '${person.id}', -1)" ${sIndex === 0 ? 'disabled style="opacity: 0.3;"' : ''}>▲</button>
+                                <button class="icon-btn" title="編輯職員" onclick="handleEditStaff('${rank}', '${person.id}')">✏️</button>
+                                <button class="icon-btn danger" title="刪除職員" onclick="handleDeleteStaff('${rank}', '${person.id}')">🗑️</button>
+                                <button class="icon-btn" title="移動職員" onclick="moveStaffRow('${rank}', '${person.id}', 1)" ${sIndex === sortedStaff.length - 1 ? 'disabled style="opacity: 0.3;"' : ''}>▼</button>
+                            </div>
+                        </div>
+                    `;
+                    row.appendChild(staffCell);
+
+                    data.qualTypes.forEach(qual => {
+                        const cell = document.createElement('td');
+                        cell.className = 'qual-cell';
+                        const record = person.quals[qual.id];
+
+                        if (record && record.expiryDate) {
+                            const daysDiff = getDaysDiff(record.expiryDate);
+                            let statusClass = 'normal';
+                            
+                            const reminderLimit = qual.reminderDays || 60;
+
+                            if (daysDiff < 0) statusClass = 'expired';
+                            else if (daysDiff <= reminderLimit) statusClass = 'warning';
+
+                            cell.innerHTML = `
+                                <div class="qual-record-details">
+                                    <div class="expiry-badge ${statusClass}">
+                                        到期: ${record.expiryDate}
+                                    </div>
+                                    <ul class="record-meta-list">
+                                        <li>First Obtain: <strong>${record.firstObtain || '-'}</strong></li>
+                                        <li>Last Refresh: <strong>${record.lastRefresh || '-'}</strong></li>
+                                    </ul>
+                                    ${record.remark ? `<div class="remark-text">備註: ${record.remark}</div>` : ''}
+                                </div>
+                                <div class="cell-actions-overlay">
+                                    <div class="cell-action-row">
+                                        <button class="action-pill renew" onclick="handleRenewAuto('${rank}', '${person.id}', '${qual.id}')">🔄 Renew</button>
+                                        <button class="action-pill" onclick="handleRenewSpecify('${rank}', '${person.id}', '${qual.id}')">📅 指定日 Renew</button>
+                                    </div>
+                                    <div class="cell-action-row">
+                                        <button class="action-pill" onclick="handleEditQualRecord('${rank}', '${person.id}', '${qual.id}')">✏️ 編輯</button>
+                                        <button class="action-pill danger" onclick="handleDeleteQualRecord('${rank}', '${person.id}', '${qual.id}')">🗑️ 刪除</button>
+                                    </div>
+                                </div>
+                            `;
+                        } else {
+                            cell.innerHTML = `
+                                <button class="empty-cell-btn" onclick="handleEditQualRecord('${rank}', '${person.id}', '${qual.id}')">
+                                    ➕ 新增資歷紀錄
+                                </button>
+                            `;
+                        }
+                        row.appendChild(cell);
+                    });
+
+                    tbody.appendChild(row);
+                });
+            }
+            table.appendChild(tbody);
+        }
+
+        // ================= CORE DIALOG MODAL CONTROLLER =================
+        function showModal(title, formHTML, onConfirmCallback) {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-body').innerHTML = formHTML;
+            
+            const backdrop = document.getElementById('modal-backdrop');
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+            
+            const newConfirmBtn = confirmBtn.cloneNode(true);
+            confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
+
+            newConfirmBtn.onclick = async () => {
+                const isValid = await onConfirmCallback();
+                if (isValid !== false) {
+                    closeModal();
+                }
+            };
+
+            backdrop.classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('modal-backdrop').classList.remove('active');
+        }
+
+        // ================= QUALIFICATION TYPES CRUD (Column Settings) =================
+        function handleAddQualType() {
+            const rank = currentActiveTab;
+            const html = `
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="m-qual-code">Qualification Code</label>
+                        <input type="text" id="m-qual-code" class="form-control" placeholder="如: FA-01" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="m-qual-name">Qualification (種類名稱)</label>
+                        <input type="text" id="m-qual-name" class="form-control" placeholder="如: First Aid" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="m-qual-period">Renew Period (Year)</label>
+                        <input type="number" id="m-qual-period" class="form-control" value="1" min="1" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="m-qual-reminder">到期日提醒 (日數)</label>
+                        <input type="number" id="m-qual-reminder" class="form-control" value="30" min="1" required>
+                        <small style="color:var(--text-muted); font-size:0.75rem; margin-top:4px; display:block;">於首頁面提示的提前日數</small>
+                    </div>
+                </div>
+            `;
+            
+            showModal(`新增 Qualification 種類 - [${rank}]`, html, async () => {
+                const code = document.getElementById('m-qual-code').value.trim();
+                const name = document.getElementById('m-qual-name').value.trim();
+                const period = parseInt(document.getElementById('m-qual-period').value);
+                const reminderDays = parseInt(document.getElementById('m-qual-reminder').value);
+                
+                if (!code || !name || isNaN(period) || isNaN(reminderDays)) {
+                    alert("請確實填妥所有表格資訊。");
+                    return false;
+                }
+
+                state[rank].qualTypes.push({
+                    id: 'q_' + Date.now(),
+                    code: code,
+                    name: name,
+                    period: period,
+                    reminderDays: reminderDays
+                });
+
+                await saveState();
+                renderActiveView();
+                return true;
+            });
+        }
+
+        function handleEditQualType(rank, qualId) {
+            const qual = state[rank].qualTypes.find(q => q.id === qualId);
+            if (!qual) return;
+
+            const html = `
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="m-qual-code">Qualification Code</label>
+                        <input type="text" id="m-qual-code" class="form-control" value="${qual.code || ''}" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="m-qual-name">Qualification (種類名稱)</label>
+                        <input type="text" id="m-qual-name" class="form-control" value="${qual.name}" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="m-qual-period">Renew Period (Year)</label>
+                        <input type="number" id="m-qual-period" class="form-control" value="${qual.period}" min="1" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="m-qual-reminder">到期日提醒 (日數)</label>
+                        <input type="number" id="m-qual-reminder" class="form-control" value="${qual.reminderDays || 30}" min="1" required>
+                    </div>
+                </div>
+            `;
+
+            showModal("編輯 Qualification 種類", html, async () => {
+                const code = document.getElementById('m-qual-code').value.trim();
+                const name = document.getElementById('m-qual-name').value.trim();
+                const period = parseInt(document.getElementById('m-qual-period').value);
+                const reminderDays = parseInt(document.getElementById('m-qual-reminder').value);
+                
+                if (!code || !name || isNaN(period) || isNaN(reminderDays)) return false;
+
+                qual.code = code;
+                qual.name = name;
+                qual.period = period;
+                qual.reminderDays = reminderDays;
+
+                await saveState();
+                renderActiveView();
+                return true;
+            });
+        }
+
+        async function handleDeleteQualType(rank, qualId) {
+            const qual = state[rank].qualTypes.find(q => q.id === qualId);
+            if (!qual) return;
+            if (confirm(`⚠️ 確定刪除 "${qual.name}" 嗎？所有員工的此證照紀錄將被清除！`)) {
+                state[rank].qualTypes = state[rank].qualTypes.filter(q => q.id !== qualId);
+                state[rank].staff.forEach(s => { delete s.quals[qualId]; });
+                await saveState();
+                renderActiveView();
+            }
+        }
+
+        // ================= STAFF CRUD =================
+        function handleAddStaff() {
+            const rank = currentActiveTab;
+            const html = `
+                <div class="form-group">
+                    <label for="m-staff-sn">S/N (職員編號)</label>
+                    <input type="text" id="m-staff-sn" class="form-control" placeholder="例如: SN-001" required>
+                </div>
+                <div class="form-group">
+                    <label for="m-staff-name">Staff Name (職員名稱)</label>
+                    <input type="text" id="m-staff-name" class="form-control" placeholder="例如: Vincent Wong" required>
+                </div>
+            `;
+            showModal(`新增職員 - [${rank}]`, html, async () => {
+                const sn = document.getElementById('m-staff-sn').value.trim();
+                const name = document.getElementById('m-staff-name').value.trim();
+                if (!name || !sn) {
+                    alert("姓名與 S/N 不得為空！");
+                    return false;
+                }
+                state[rank].staff.push({ id: 's_' + Date.now(), sn: sn, name: name, quals: {} });
+                await saveState();
+                renderActiveView();
+                return true;
+            });
+        }
+
+        function handleEditStaff(rank, staffId) {
+            const staff = state[rank].staff.find(s => s.id === staffId);
+            if (!staff) return;
+            const html = `
+                <div class="form-group">
+                    <label for="m-staff-sn">S/N (職員編號)</label>
+                    <input type="text" id="m-staff-sn" class="form-control" value="${staff.sn || ''}" required>
+                </div>
+                <div class="form-group">
+                    <label for="m-staff-name">Staff Name (職員名稱)</label>
+                    <input type="text" id="m-staff-name" class="form-control" value="${staff.name}" required>
+                </div>
+            `;
+            showModal("編輯職員資料", html, async () => {
+                const sn = document.getElementById('m-staff-sn').value.trim();
+                const name = document.getElementById('m-staff-name').value.trim();
+                if (!name || !sn) return false;
+                staff.sn = sn;
+                staff.name = name;
+                await saveState();
+                renderActiveView();
+                return true;
+            });
+        }
+
+        async function handleDeleteStaff(rank, staffId) {
+            if (confirm(`確定要將此職員刪除嗎？`)) {
+                state[rank].staff = state[rank].staff.filter(s => s.id !== staffId);
+                await saveState();
+                renderActiveView();
+            }
+        }
+
+        // ================= MOVEMENT OPERATIONS =================
+        async function moveQualType(rank, qualId, direction) {
+            const types = state[rank].qualTypes;
+            const index = types.findIndex(q => q.id === qualId);
+            if (index === -1) return;
+            const newIndex = index + direction;
+            if (newIndex >= 0 && newIndex < types.length) {
+                [types[index], types[newIndex]] = [types[newIndex], types[index]];
+                await saveState(); 
+                renderActiveView();
+            }
+        }
+
+        async function moveStaffRow(rank, staffId, direction) {
+            const staffList = state[rank].staff;
+            const index = staffList.findIndex(s => s.id === staffId);
+            if (index === -1) return;
+            const newIndex = index + direction;
+            if (newIndex >= 0 && newIndex < staffList.length) {
+                [staffList[index], staffList[newIndex]] = [staffList[newIndex], staffList[index]];
+                await saveState(); 
+                renderActiveView();
+            }
+        }
+
+        // ================= INDIVIDUAL QUALIFICATION RECORDS CONTROL =================
+        function handleEditQualRecord(rank, staffId, qualId) {
+            const staff = state[rank].staff.find(s => s.id === staffId);
+            const qual = state[rank].qualTypes.find(q => q.id === qualId);
+            if (!staff || !qual) return;
+
+            const record = staff.quals[qualId] || {};
+
+            const html = `
+                <div style="background:#f1f5f9; padding:10px; border-radius:8px; margin-bottom:15px; font-size:0.85rem;">
+                    <strong>職員：</strong> [${staff.sn}] ${staff.name} <br>
+                    <strong>證書：</strong> [${qual.code}] ${qual.name}
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="m-first-obtain">First Obtain (首次考獲)</label>
+                        <input type="date" id="m-first-obtain" class="form-control" value="${record.firstObtain || ''}">
+                    </div>
+                    <div class="form-group">
+                        <label for="m-last-refresh">Last Refresh (最近更新)</label>
+                        <input type="date" id="m-last-refresh" class="form-control" value="${record.lastRefresh || ''}">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="m-expiry-date">Expiry Date (到期日)</label>
+                    <input type="date" id="m-expiry-date" class="form-control" value="${record.expiryDate || ''}" required>
+                </div>
+                <div class="form-group">
+                    <label for="m-remark">Remark (備註)</label>
+                    <input type="text" id="m-remark" class="form-control" value="${record.remark || ''}" placeholder="可選填...">
+                </div>
+            `;
+
+            showModal("設定/編輯個人資歷紀錄", html, async () => {
+                const expiry = document.getElementById('m-expiry-date').value;
+                if (!expiry) {
+                    alert("Expiry Date 為必填項目！");
+                    return false;
+                }
+
+                staff.quals[qualId] = {
+                    firstObtain: document.getElementById('m-first-obtain').value,
+                    lastRefresh: document.getElementById('m-last-refresh').value,
+                    expiryDate: expiry,
+                    remark: document.getElementById('m-remark').value.trim(),
+                    nominationStatus: record.nominationStatus || 'not_nominated', // Preserve training status
+                    cbeStatus: record.cbeStatus || 'not_informed', // Preserve CBE status
+                    alertRemark: record.alertRemark || '' // Preserve Alert Remark
+                };
+
+                await saveState();
+                renderActiveView();
+                return true;
+            });
+        }
+
+        async function handleDeleteQualRecord(rank, staffId, qualId) {
+            const staff = state[rank].staff.find(s => s.id === staffId);
+            if (!staff) return;
+            if (confirm(`確定刪除此資歷的登記記錄嗎？`)) {
+                delete staff.quals[qualId];
+                await saveState();
+                renderActiveView();
+            }
+        }
+
+        // Standard Auto Renew Logic
+        async function handleRenewAuto(rank, staffId, qualId) {
+            const staff = state[rank].staff.find(s => s.id === staffId);
+            const qual = state[rank].qualTypes.find(q => q.id === qualId);
+            if (!staff || !qual || !staff.quals[qualId]) return;
+
+            const record = staff.quals[qualId];
+            if (!record.expiryDate) return;
+
+            const extendedDate = addYearsToDate(record.expiryDate, qual.period);
+            record.lastRefresh = record.expiryDate; 
+            record.expiryDate = extendedDate;
+            
+            // Reset statuses upon renewal
+            record.nominationStatus = 'not_nominated'; 
+            record.cbeStatus = 'not_informed';
+            record.alertRemark = '';
+
+            await saveState();
+            renderActiveView();
+            alert(`✅ 成功續期！\n新到期日為: ${extendedDate} (+${qual.period}年)\n(已將 Last Refresh 自動更新為原到期日)`);
+        }
+
+        // Specify Base Date Renew
+        function handleRenewSpecify(rank, staffId, qualId) {
+            const staff = state[rank].staff.find(s => s.id === staffId);
+            const qual = state[rank].qualTypes.find(q => q.id === qualId);
+            if (!staff || !qual) return;
+
+            const record = staff.quals[qualId] || {};
+            const html = `
+                <div style="background:#eff6ff; padding:10px; border-radius:8px; margin-bottom:15px; font-size:0.85rem; color:#1e40af;">
+                    續期年期：+${qual.period} 年
+                </div>
+                <div class="form-group">
+                    <label for="m-base-date">請手動輸入基準日期 (Specify Date)</label>
+                    <input type="date" id="m-base-date" class="form-control" value="${record.expiryDate || ''}" required>
+                    <small style="color:var(--text-muted); display:block; margin-top:6px;">
+                        系統將以此日期，向後加上 ${qual.period} 年作為新到期日，並將此基準日設為 Last Refresh。
+                    </small>
+                </div>
+            `;
+
+            showModal("指定日期續期 (Renew with Specify Date)", html, async () => {
+                const baseDate = document.getElementById('m-base-date').value;
+                if (!baseDate) return false;
+
+                const extendedDate = addYearsToDate(baseDate, qual.period);
+                
+                staff.quals[qualId] = {
+                    ...record,
+                    lastRefresh: baseDate,
+                    expiryDate: extendedDate,
+                    nominationStatus: 'not_nominated', // Reset statuses upon renewal
+                    cbeStatus: 'not_informed',
+                    alertRemark: ''
+                };
+
+                await saveState();
+                renderActiveView();
+                alert(`✅ 續期成功！\n新到期日: ${extendedDate} (+${qual.period}年)`);
+                return true;
+            });
+        }
+    </script>
+</body>
+</html>
